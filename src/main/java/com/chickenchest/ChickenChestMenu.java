@@ -1,5 +1,6 @@
 package com.chickenchest;
 
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -7,8 +8,15 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
 public class ChickenChestMenu extends AbstractContainerMenu {
-	public static final int CONTAINER_ROWS = 3;
+	private static final int CONTAINER_ROWS = 4;
 	public static final int CONTAINER_SLOTS = CONTAINER_ROWS * 9;
+
+	private static final int PLAYER_SLOTS_START = CONTAINER_SLOTS;
+	private static final int PLAYER_SLOTS_END = PLAYER_SLOTS_START + 27;
+
+	private static final int CHEST_SLOT_Y = 18;
+	private static final int PLAYER_INVENTORY_Y = 104;
+	private static final int HOTBAR_Y = 162;
 
 	private final ChickenChestDummyContainer container;
 
@@ -21,23 +29,20 @@ public class ChickenChestMenu extends AbstractContainerMenu {
 		this.container = container;
 		container.startOpen(playerInventory.player);
 
-		int chestY = 18;
 		for (int row = 0; row < CONTAINER_ROWS; row++) {
 			for (int col = 0; col < 9; col++) {
-				this.addSlot(new Slot(container, col + row * 9, 8 + col * 18, chestY + row * 18));
+				this.addSlot(new ReadOnlySlot(container, col + row * 9, 8 + col * 18, CHEST_SLOT_Y + row * 18));
 			}
 		}
 
-		int playerY = 84;
 		for (int row = 0; row < 3; row++) {
 			for (int col = 0; col < 9; col++) {
-				this.addSlot(new Slot(playerInventory, col + row * 9 + 9, 8 + col * 18, playerY + row * 18));
+				this.addSlot(new Slot(playerInventory, col + row * 9 + 9, 8 + col * 18, PLAYER_INVENTORY_Y + row * 18));
 			}
 		}
 
-		int hotbarY = 142;
 		for (int col = 0; col < 9; col++) {
-			this.addSlot(new Slot(playerInventory, col, 8 + col * 18, hotbarY));
+			this.addSlot(new Slot(playerInventory, col, 8 + col * 18, HOTBAR_Y));
 		}
 	}
 
@@ -46,48 +51,58 @@ public class ChickenChestMenu extends AbstractContainerMenu {
 		return true;
 	}
 
+	/**
+	 * The top section is a snapshot of the player's inventory. Items may be taken
+	 * out of it (like the original mod), but nothing can be inserted, so items
+	 * cannot be lost when the snapshot is discarded on close.
+	 */
+	private static class ReadOnlySlot extends Slot {
+		ReadOnlySlot(Container container, int slot, int x, int y) {
+			super(container, slot, x, y);
+		}
+
+		@Override
+		public boolean mayPlace(ItemStack stack) {
+			return false;
+		}
+	}
+
 	@Override
 	public ItemStack quickMoveStack(Player player, int index) {
-		ItemStack result = ItemStack.EMPTY;
 		Slot slot = this.slots.get(index);
-		if (slot != null && slot.hasItem()) {
-			ItemStack slotStack = slot.getItem();
-			result = slotStack.copy();
+		if (!slot.hasItem()) {
+			return ItemStack.EMPTY;
+		}
 
-			int containerEnd = CONTAINER_SLOTS;
-			int playerEnd = containerEnd + 27;
-			int hotbarEnd = playerEnd + 9;
+		ItemStack slotStack = slot.getItem();
+		ItemStack result = slotStack.copy();
 
-			if (index < containerEnd) {
-				if (!this.moveItemStackTo(slotStack, containerEnd, hotbarEnd, true)) {
-					return ItemStack.EMPTY;
-				}
-			} else if (index < playerEnd) {
-				if (!this.moveItemStackTo(slotStack, 0, containerEnd, false)) {
-					if (!this.moveItemStackTo(slotStack, playerEnd, hotbarEnd, false)) {
-						return ItemStack.EMPTY;
-					}
-				}
-			} else if (index < hotbarEnd) {
-				if (!this.moveItemStackTo(slotStack, 0, containerEnd, false)) {
-					if (!this.moveItemStackTo(slotStack, containerEnd, playerEnd, false)) {
-						return ItemStack.EMPTY;
-					}
-				}
-			}
-
-			if (slotStack.isEmpty()) {
-				slot.setByPlayer(ItemStack.EMPTY);
-			} else {
-				slot.setChanged();
-			}
-
-			if (slotStack.getCount() == result.getCount()) {
+		if (index < CONTAINER_SLOTS) {
+			// Taking from the snapshot moves the item into the player's inventory.
+			if (!this.moveItemStackTo(slotStack, PLAYER_SLOTS_START, this.slots.size(), true)) {
 				return ItemStack.EMPTY;
 			}
-
-			slot.onTake(player, slotStack);
+		} else if (index < PLAYER_SLOTS_END) {
+			if (!this.moveItemStackTo(slotStack, PLAYER_SLOTS_END, this.slots.size(), false)) {
+				return ItemStack.EMPTY;
+			}
+		} else {
+			if (!this.moveItemStackTo(slotStack, PLAYER_SLOTS_START, PLAYER_SLOTS_END, false)) {
+				return ItemStack.EMPTY;
+			}
 		}
+
+		if (slotStack.isEmpty()) {
+			slot.setByPlayer(ItemStack.EMPTY);
+		} else {
+			slot.setChanged();
+		}
+
+		if (slotStack.getCount() == result.getCount()) {
+			return ItemStack.EMPTY;
+		}
+
+		slot.onTake(player, slotStack);
 		return result;
 	}
 }

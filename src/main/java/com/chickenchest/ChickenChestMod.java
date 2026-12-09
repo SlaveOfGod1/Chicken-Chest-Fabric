@@ -12,6 +12,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
@@ -22,13 +23,12 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.level.storage.loot.LootPool;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.entries.LootItem;
-import net.minecraft.world.level.storage.loot.functions.SetItemCountFunction;
 import net.minecraft.world.level.storage.loot.predicates.LootItemRandomChanceCondition;
-import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
-import net.minecraft.world.flag.FeatureFlagSet;
+import net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProviders;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,20 +42,25 @@ public class ChickenChestMod implements ModInitializer {
     public static BlockEntityType<ChickenChestBlockEntity> CHICKEN_CHEST_BLOCK_ENTITY;
     public static MenuType<ChickenChestMenu> CHICKEN_CHEST_MENU;
 
-    public static SoundEvent OPEN_SOUND = SoundEvent.createVariableRangeEvent(
-            Identifier.fromNamespaceAndPath(MOD_ID, "open"));
-    public static SoundEvent CLOSE_SOUND = SoundEvent.createVariableRangeEvent(
-            Identifier.fromNamespaceAndPath(MOD_ID, "close"));
-    public static SoundEvent PLACE_SOUND = SoundEvent.createVariableRangeEvent(
-            Identifier.fromNamespaceAndPath(MOD_ID, "chickenchestplace"));
+    public static SoundEvent OPEN_SOUND;
+    public static SoundEvent CLOSE_SOUND;
+    public static SoundEvent PLACE_SOUND;
+
+    public static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath(MOD_ID, path);
+    }
+
+    private static SoundEvent registerSound(String name) {
+        return Registry.register(BuiltInRegistries.SOUND_EVENT, id(name), SoundEvent.createVariableRangeEvent(id(name)));
+    }
 
     @Override
     public void onInitialize() {
         LOGGER.info("Initializing Chicken Chest Mod!");
 
-        Registry.register(BuiltInRegistries.SOUND_EVENT, Identifier.fromNamespaceAndPath(MOD_ID, "open"), OPEN_SOUND);
-        Registry.register(BuiltInRegistries.SOUND_EVENT, Identifier.fromNamespaceAndPath(MOD_ID, "close"), CLOSE_SOUND);
-        Registry.register(BuiltInRegistries.SOUND_EVENT, Identifier.fromNamespaceAndPath(MOD_ID, "chickenchestplace"), PLACE_SOUND);
+        OPEN_SOUND = registerSound("open");
+        CLOSE_SOUND = registerSound("close");
+        PLACE_SOUND = registerSound("chickenchestplace");
 
         CHICKEN_BONES = registerItem("chicken_bones", Item::new, new Item.Properties());
 
@@ -63,16 +68,16 @@ public class ChickenChestMod implements ModInitializer {
                 .mapColor(MapColor.WOOD)
                 .strength(2.0f, 3.0f)
                 .sound(SoundType.WOOD)
-                .pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK));
+                .pushReaction(PushReaction.IMMOVEABLE));
 
         registerItem("chicken_chest", settings -> new BlockItem(CHICKEN_CHEST, settings), new Item.Properties());
 
         CHICKEN_CHEST_BLOCK_ENTITY = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE,
-                Identifier.fromNamespaceAndPath(MOD_ID, "chicken_chest"),
+                id("chicken_chest"),
                 new BlockEntityType<>(ChickenChestBlockEntity::new, Set.of(CHICKEN_CHEST)));
 
         CHICKEN_CHEST_MENU = Registry.register(BuiltInRegistries.MENU,
-                Identifier.fromNamespaceAndPath(MOD_ID, "chicken_chest"),
+                id("chicken_chest"),
                 new MenuType<>(ChickenChestMenu::new, FeatureFlagSet.of()));
 
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS)
@@ -86,16 +91,15 @@ public class ChickenChestMod implements ModInitializer {
                 });
 
         ResourceKey<LootTable> chickenLootTable = ResourceKey.create(
-                Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath("minecraft", "entities/chicken"));
+                Registries.LOOT_TABLE, Identifier.withDefaultNamespace("entities/chicken"));
 
         LootTableEvents.MODIFY.register((resourceKey, lootTableBuilder, source, registries) -> {
             if (source.isBuiltin() && chickenLootTable.equals(resourceKey)) {
-                lootTableBuilder.pool(LootPool.lootPool()
-                        .setRolls(ConstantValue.exactly(1))
-                        .add(LootItem.lootTableItem(CHICKEN_BONES)
-                                .apply(SetItemCountFunction.setCount(ConstantValue.exactly(1))))
-                        .when(LootItemRandomChanceCondition.randomChance(0.05f))
-                        .build());
+                lootTableBuilder.withPool(LootPool.lootPool()
+                        // 26.3: rolls are a holder-wrapped ContextIntProvider.
+                        .setRolls(ContextIntProviders.exactly(1))
+                        .add(LootItem.lootTableItem(CHICKEN_BONES))
+                        .when(LootItemRandomChanceCondition.randomChance(0.05f)));
             }
         });
 
@@ -104,15 +108,15 @@ public class ChickenChestMod implements ModInitializer {
         });
     }
 
-    public static <T extends Item> T registerItem(String name, Function<Item.Properties, T> factory, Item.Properties settings) {
-        ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(MOD_ID, name));
+    private static <T extends Item> T registerItem(String name, Function<Item.Properties, T> factory, Item.Properties settings) {
+        ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, id(name));
         T item = factory.apply(settings.setId(key));
         Registry.register(BuiltInRegistries.ITEM, key, item);
         return item;
     }
 
-    public static Block registerBlock(String name, Function<BlockBehaviour.Properties, Block> factory, BlockBehaviour.Properties properties) {
-        ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(MOD_ID, name));
+    private static Block registerBlock(String name, Function<BlockBehaviour.Properties, Block> factory, BlockBehaviour.Properties properties) {
+        ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, id(name));
         Block block = factory.apply(properties.setId(key));
         return Registry.register(BuiltInRegistries.BLOCK, key, block);
     }

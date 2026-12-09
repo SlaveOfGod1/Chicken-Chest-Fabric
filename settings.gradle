@@ -6,4 +6,4 @@ pluginManagement {
     }
 }
 
-rootProject.name = 'chicken-chest-fabric'
+rootProject.name = 'chicken-chest-fabric-4row'

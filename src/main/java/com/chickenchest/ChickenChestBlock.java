@@ -1,24 +1,25 @@
 package com.chickenchest;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -30,7 +31,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
 public class ChickenChestBlock extends BaseEntityBlock {
-	public static final MapCodec<ChickenChestBlock> CODEC = simpleCodec(ChickenChestBlock::new);
 	public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
 	public static final BooleanProperty OPEN = BlockStateProperties.OPEN;
 
@@ -42,22 +42,17 @@ public class ChickenChestBlock extends BaseEntityBlock {
 	}
 
 	@Override
-	protected MapCodec<? extends BaseEntityBlock> codec() {
-		return CODEC;
-	}
-
-	@Override
 	protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
 		builder.add(FACING, OPEN);
 	}
 
 	@Override
-	public VoxelShape getShape(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos, CollisionContext context) {
+	public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
 		return SHAPE;
 	}
 
 	@Override
-	public BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext context) {
+	public BlockState getStateForPlacement(BlockPlaceContext context) {
 		return this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
 	}
 
@@ -71,9 +66,25 @@ public class ChickenChestBlock extends BaseEntityBlock {
 		return state.rotate(mirror.getRotation(state.getValue(FACING)));
 	}
 
+	private static void setOpen(Level level, BlockPos pos, boolean open) {
+		level.setBlock(pos, level.getBlockState(pos).setValue(OPEN, open), 3);
+	}
+
 	@Override
 	public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
 		return new ChickenChestBlockEntity(pos, state);
+	}
+
+	@Override
+	public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+		if (level.isClientSide()) {
+			return (tickLevel, pos, tickState, blockEntity) -> {
+				if (blockEntity instanceof ChickenChestBlockEntity chest) {
+					chest.tick();
+				}
+			};
+		}
+		return null;
 	}
 
 	@Override
@@ -86,33 +97,21 @@ public class ChickenChestBlock extends BaseEntityBlock {
 
 	@Override
 	protected MenuProvider getMenuProvider(BlockState state, Level level, BlockPos pos) {
-		BlockEntity blockEntity = level.getBlockEntity(pos);
-		if (blockEntity instanceof ChickenChestBlockEntity chest) {
-			return new SimpleMenuProvider(
-					(syncId, playerInventory, player) -> {
-						level.setBlock(pos, state.setValue(OPEN, true), 3);
-						ChickenChestDummyContainer container = new ChickenChestDummyContainer(27);
-						for (int i = 0; i < 27; i++) {
-							container.setItem(i, playerInventory.getItem(i + 9).copy());
+		return new SimpleMenuProvider(
+				(syncId, playerInventory, player) -> {
+					setOpen(level, pos, true);
+					ChickenChestDummyContainer container = ChickenChestDummyContainer.copyingPlayerInventory(playerInventory);
+					return new ChickenChestMenu(syncId, playerInventory, container) {
+						@Override
+						public void removed(Player p) {
+							super.removed(p);
+							setOpen(level, pos, false);
+							level.playSound(null, pos, ChickenChestMod.CLOSE_SOUND, SoundSource.BLOCKS, 1.0F, 1.0F);
 						}
-						return new ChickenChestMenu(syncId, playerInventory, container) {
-							@Override
-							public void removed(Player p) {
-								super.removed(p);
-								Level lv = chest.getLevel();
-								if (lv != null) {
-									BlockPos blockPos = chest.getBlockPos();
-									BlockState blockState = lv.getBlockState(blockPos);
-									lv.setBlock(blockPos, blockState.setValue(OPEN, false), 3);
-									lv.playSound(null, blockPos, ChickenChestMod.CLOSE_SOUND, SoundSource.BLOCKS, 1.0f, 1.0f);
-								}
-							}
-						};
-					},
-					Component.translatable("block.chicken_chest.chicken_chest")
-			);
-		}
-		return null;
+					};
+				},
+				Component.translatable("block.chicken_chest.chicken_chest")
+		);
 	}
 
 	@Override
