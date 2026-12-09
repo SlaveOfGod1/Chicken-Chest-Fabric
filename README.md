@@ -14,4 +14,4 @@ I allways liked this mod and i wanted to make a fabric and modern version of it
 
 ## Credits
 
-Assets (textures) taken from [Chicken Chest Neo](https://www.curseforge.com/minecraft/mc-mods/chicken-chest-neo) by the original author.
+Assets taken from [Chicken Chest Neo](https://www.curseforge.com/minecraft/mc-mods/chicken-chest-neo) by the original author.
