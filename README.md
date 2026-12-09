@@ -1,6 +1,6 @@
 # Chicken Chest (Fabric)
 
-A simple unoffical revival Fabric mod for Minecraft 26.3(idk if it works on 26.3.x versions i havent test it tbh) that adds a Chicken Chest and Chicken Bones.
+A simple unoffical revival Fabric mod for Minecraft 26.3 that adds a Chicken Chest and Chicken Bones.
 
 ## Features
 
@@ -11,12 +11,6 @@ I allways liked this mod and i wanted to make a fabric and modern version of it
 
 ## Links
 [Modrinth](https://modrinth.com/mod/chicken-chest-(fabric))
-
-note:
-
-there might be some bugs but ill try to fix it.
-
-enjoy :)
 
 ## Credits
 
